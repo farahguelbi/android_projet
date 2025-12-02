@@ -2,9 +2,6 @@ package com.iset.dsi.localeat.ui;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.LayoutInflater;
-import android.view.View;
-import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -27,7 +24,7 @@ public class FragmentProfile extends Fragment {
 
     private ImageView imgProfile, menuBtn;
     private TextView tvUsername, tvEmail;
-    private Button btnEditProfile;
+    private Button btnEditProfile, btnChangePassword;   // <-- 🚀 ajouté
 
     private DrawerLayout drawerLayout;
     private NavigationView navigationView;
@@ -36,77 +33,98 @@ public class FragmentProfile extends Fragment {
     private FirebaseFirestore db;
 
     @Override
-    public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
-        View view = inflater.inflate(R.layout.fragment_profile, container, false);
+    public android.view.View onCreateView(@NonNull android.view.LayoutInflater inflater,
+                                          android.view.ViewGroup container, Bundle savedInstanceState) {
+
+        android.view.View view = inflater.inflate(R.layout.fragment_profile, container, false);
 
         imgProfile = view.findViewById(R.id.imgProfile);
         tvUsername = view.findViewById(R.id.tvUsername);
         tvEmail = view.findViewById(R.id.tvEmail);
         btnEditProfile = view.findViewById(R.id.btnEditProfile);
+        btnChangePassword = view.findViewById(R.id.btnChangePassword); // <-- 🚀 ajouté
         menuBtn = view.findViewById(R.id.menuBtn);
 
         auth = FirebaseAuth.getInstance();
         db = FirebaseFirestore.getInstance();
 
-        // Récupérer DrawerLayout et NavigationView depuis l'activité parent
+        // Drawer setup
         drawerLayout = requireActivity().findViewById(R.id.drawer_layout);
         navigationView = requireActivity().findViewById(R.id.navigation_view);
 
-        FirebaseUser user = auth.getCurrentUser();
-
-        // Ouvrir le drawer au clic sur le bouton
         menuBtn.setOnClickListener(v -> drawerLayout.openDrawer(GravityCompat.END));
 
-        // Gérer les clics sur le menu
         navigationView.setNavigationItemSelectedListener(menuItem -> {
-            int id = menuItem.getItemId();
-
-            if (id == R.id.menu_logout) {
-                FirebaseAuth.getInstance().signOut();
-
+            if (menuItem.getItemId() == R.id.menu_logout) {
+                auth.signOut();
                 Intent intent = new Intent(requireActivity(), LoginActivity.class);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                 startActivity(intent);
             }
-
             drawerLayout.closeDrawer(GravityCompat.END);
             return true;
         });
 
-        if (user != null) {
-            tvEmail.setText(user.getEmail() != null ? user.getEmail() : "email@gmail.com");
-
-            // Récupérer le document Firestore correspondant à l'UID
-            db.collection("users").document(user.getUid())
-                    .get()
-                    .addOnSuccessListener(document -> {
-                        if (document.exists()) {
-                            String name = document.getString("name");
-                            String imageUrl = document.getString("imageUrl");
-
-                            tvUsername.setText(name != null ? name : "Username");
-
-                            if (imageUrl != null && !imageUrl.isEmpty()) {
-                                Glide.with(this)
-                                        .load(imageUrl)
-                                        .into(imgProfile);
-                            }
-                        }
-                    })
-                    .addOnFailureListener(e ->
-                            Toast.makeText(getContext(), "Erreur récupération profil: " + e.getMessage(), Toast.LENGTH_LONG).show()
-                    );
-        }
-
-        // Redirection vers EditProfileFragment
+        // BUTTON EDIT PROFILE
         btnEditProfile.setOnClickListener(v -> {
-            FragmentEditProfile editProfileFragment = new FragmentEditProfile();
+            FragmentEditProfile editFragment = new FragmentEditProfile();
             FragmentTransaction transaction = getParentFragmentManager().beginTransaction();
-            transaction.replace(R.id.fragment_container, editProfileFragment);
-            transaction.addToBackStack(null); // permet le retour au profil
+            transaction.replace(R.id.fragment_container, editFragment);
+            transaction.addToBackStack(null);
             transaction.commit();
         });
 
+        // BUTTON CHANGE PASSWORD (AJOUT) 🔥🔥
+        btnChangePassword.setOnClickListener(v -> {
+            FragmentEditPassword editPasswordFragment = new FragmentEditPassword();
+            FragmentTransaction transaction = getParentFragmentManager().beginTransaction();
+            transaction.replace(R.id.fragment_container, editPasswordFragment);
+            transaction.addToBackStack(null);
+            transaction.commit();
+        });
+
+        loadUserProfile();
+
         return view;
+    }
+
+    // FETCH PROFILE INFO
+    private void loadUserProfile() {
+        FirebaseUser user = auth.getCurrentUser();
+        if (user == null) return;
+
+        tvEmail.setText(user.getEmail() != null ? user.getEmail() : "email@gmail.com");
+
+        db.collection("users").document(user.getUid())
+                .get()
+                .addOnSuccessListener(document -> {
+                    if (document.exists()) {
+                        String name = document.getString("name");
+                        String imageUrl = document.getString("imageUrl");
+
+                        tvUsername.setText(name != null ? name : "Username");
+
+                        if (imageUrl != null && !imageUrl.isEmpty()) {
+                            Glide.with(this).load(imageUrl).into(imgProfile);
+                        }
+                    }
+                })
+                .addOnFailureListener(e ->
+                        Toast.makeText(getContext(),
+                                "Erreur récupération profil: " + e.getMessage(),
+                                Toast.LENGTH_LONG
+                        ).show()
+                );
+    }
+
+    // UPDATE IMAGE INSTANTLY AFTER EDIT
+    public void updateProfileImage(String imageUrl) {
+        Glide.with(this).load(imageUrl).into(imgProfile);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        loadUserProfile();
     }
 }
